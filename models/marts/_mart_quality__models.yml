@@ -139,7 +139,10 @@ models:
       Grain is one row per outlet. Each lot is counted once, using its first
       snapshot (the day it was received): units received minus units put on sale
       that day is the unexploitable quantity. Lots with a missing `units_on_sale`
-      are left out of both the numerator and the denominator.
+      are left out of both the numerator and the denominator. Lots flagged by
+      `listed_exceeds_received` (more units on sale than received) count as 0
+      unexploitable units, so their negative difference does not lower the
+      outlet's total; their received units stay in the denominator.
 
       To break the rate down further (by product, family or storage zone), see
       the exploratory queries in `analyses/`. When re-aggregating, compute the
@@ -175,7 +178,7 @@ models:
           - not_null
       - name: units_unexploitable
         data_type: number
-        description: Total units received but not put on sale (`units_received - units_on_sale`) on the first snapshot.
+        description: Total units received but not put on sale (`greatest(units_received - units_on_sale, 0)`) on the first snapshot. Lots with more units on sale than received count as 0.
         data_tests:
           - not_null
       - name: unexploitable_rate

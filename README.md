@@ -62,10 +62,10 @@ Rules only evaluate rows with complete input data. Missing values are reported b
 - per rule: lots that broke this rule ÷ all lots that day;
 - any rule: lots that broke at least one rule ÷ all lots that day. A lot that breaks several rules counts once, so don't sum this rate across rules.
 
-**Unexploitable rate (`mart_unexploitable_by_outlet`).** Unexploitable units are `units_received − units_on_sale`; the rate is unexploitable units ÷ units received.
+**Unexploitable rate (`mart_unexploitable_by_outlet`).** Unexploitable units are `units_received − units_on_sale`, floored at 0; the rate is unexploitable units ÷ units received.
 - **Each lot is counted once**, from its first snapshot (the day it was received). Lots that stay in stock for several days are not counted several times.
 - **Lots with a missing `units_on_sale` are left out**, so the numerator and the denominator use the same rows.
-- *TODO: lots flagged by `listed_exceeds_received`: exclude them, or count them as 0 unexploitable units. They are currently included, so their negative difference lowers the outlet's total.*
+- **Lots flagged by `listed_exceeds_received` count as 0 unexploitable units.** They have more units on sale than received, so the difference is negative and would lower the outlet's total. Their received units stay in the denominator.
 - To break the rate down further, see the exploratory queries in `analyses/` (per outlet × product, per outlet × storage zone). When re-aggregating, compute the rate as `sum(units_unexploitable) / sum(units_received)`, not as an average of rates.
  
 ## Data-quality checks (tests)
