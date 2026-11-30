@@ -131,3 +131,53 @@ models:
         description: "`lots_flagged_any_rule / total_lots`, rounded to 4 decimals. Repeated on every row of the day."
         data_tests:
           - not_null
+
+  - name: mart_unexploitable_by_outlet
+    description: >
+      Share of received units that were never put on sale, per outlet.
+
+      Grain is one row per outlet. Each lot is counted once, using its first
+      snapshot (the day it was received): units received minus units put on sale
+      that day is the unexploitable quantity. Lots with a missing `units_on_sale`
+      are left out of both the numerator and the denominator.
+
+      To break the rate down further (by product, family or storage zone), see
+      the exploratory queries in `analyses/`. When re-aggregating, compute the
+      rate as `sum(units_unexploitable) / sum(units_received)`, not as an average
+      of rates.
+    columns:
+      - name: outlet_id
+        data_type: varchar
+        description: Anonymised outlet ID (hashed text). Joins to `branches` on `branch_hash`.
+        data_tests:
+          - unique
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('branches')
+                field: branch_hash
+      - name: outlet_name
+        data_type: varchar
+        description: Display name of the outlet, from `branches.branch_name`.
+        data_tests:
+          - not_null:
+              config:
+                severity: warn
+      - name: lots
+        data_type: number
+        description: Number of lots received by the outlet (with a known `units_on_sale`). Shows how many lots the rate rests on.
+        data_tests:
+          - not_null
+      - name: units_received
+        data_type: number
+        description: Total units received across those lots, on their first snapshot. Denominator of the rate.
+        data_tests:
+          - not_null
+      - name: units_unexploitable
+        data_type: number
+        description: Total units received but not put on sale (`units_received - units_on_sale`) on the first snapshot.
+        data_tests:
+          - not_null
+      - name: unexploitable_rate
+        data_type: number
+        description: "`units_unexploitable / units_received`, rounded to 4 decimals (`0.1000` = 10% of received units never put on sale)."
