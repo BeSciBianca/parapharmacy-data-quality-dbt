@@ -41,7 +41,7 @@ models:
           or `ml`), `price_per_100` must equal `price_sale / pack_size × 100`.
           Lots with a `pack_size` of 0, or a NULL price, are not evaluated:
           the comparison returns NULL, so they are not flagged. 
-        - 'negative_price': price_before_discount, price_sale or price_per_100 
+        - `negative_price`: price_before_discount, price_sale or price_per_100 
           cannot be negative. If any of them is negative, the entry is flagged.
     columns: 
       - name: snapshot_date
@@ -73,7 +73,7 @@ models:
         - `remaining_mismatch`: the units left must equal the units listed minus
           the units sold. Flagged when
           `units_remaining ≠ units_on_sale − units_sold`.
-        - 'negative_quantity' : units cannot be negative. Flagged when any one of 
+        - `negative_quantity` : units cannot be negative. Flagged when any one of 
           units_received, units_on_sale, units_sold or units_remaining is negative.
     columns:
       - name: snapshot_date
@@ -90,3 +90,27 @@ models:
           - accepted_values:
               arguments:
                 values: ['listed_exceeds_received', 'remaining_mismatch', 'negative_quantity']
+
+unit_tests:
+  - name: test_date_type_rule_branches
+    model: int_quality__date_type_flagged
+    given:
+      - input: ref('stg_inventory__inventory_snapshots')
+        rows:
+          - {snapshot_date: '2026-10-01', lot_id: L1, storage_zone: C, family_code: F1, date_type: EXP, expiry_date: '2026-11-01'}
+          - {snapshot_date: '2026-10-01', lot_id: L2, storage_zone: C, family_code: F1, date_type: BBE, expiry_date: '2026-11-01'}
+          - {snapshot_date: '2026-10-01', lot_id: L3, storage_zone: C, family_code: F1, date_type: EXP, expiry_date: null}   # EXP but no date → cold_chain_flag
+          - {snapshot_date: '2026-10-01', lot_id: L4, storage_zone: A, family_code: F2, date_type: BBE, expiry_date: '2026-11-01'}  # matches family → pass
+          - {snapshot_date: '2026-10-01', lot_id: L5, storage_zone: A, family_code: F2, date_type: EXP, expiry_date: '2026-11-01'}  # wrong type for family → ambient_flag
+          - {snapshot_date: '2026-10-01', lot_id: L6, storage_zone: A, family_code: F2, date_type: null, expiry_date: null}   # → missing_date_type_flag
+          - {snapshot_date: '2026-10-01', lot_id: L7, storage_zone: Q, family_code: F1, date_type: null, expiry_date: null}   # quarantine → excluded
+      - input: ref('product_families')
+        rows:
+          - {family_cd: F1, expected_date_type: EXP}
+          - {family_cd: F2, expected_date_type: BBE}
+    expect:
+      rows:
+        - {snapshot_date: '2026-10-01', lot_id: L2, flag: cold_chain_flag}
+        - {snapshot_date: '2026-10-01', lot_id: L3, flag: cold_chain_flag}
+        - {snapshot_date: '2026-10-01', lot_id: L5, flag: ambient_flag}
+        - {snapshot_date: '2026-10-01', lot_id: L6, flag: missing_date_type_flag}
