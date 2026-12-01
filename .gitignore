@@ -225,3 +225,7 @@ __marimo__/
 # dbt
 dbt_packages/
 logs/
+
+# Snowflake key-pair authentication keys
+*.p8
+*.pem

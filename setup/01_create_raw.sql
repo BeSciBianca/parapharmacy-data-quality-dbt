@@ -1,9 +1,23 @@
 -- setup/01_create_raw.sql
--- Creates the RAW schema, a stage for files, and the raw inventory table.
--- Run in a Snowsight worksheet, with the same role that dbt uses.
+-- Creates the database, warehouse, RAW schema, a file format, a stage for files,
+-- and the raw inventory table, then loads the CSV.
+-- Run in a Snowsight worksheet, in two parts:
+--   1. Run everything above the COPY INTO statement.
+--   2. Upload data/raw/inventory_snapshots.csv to the stage RAW_FILES, then run COPY INTO.
+-- Uses ACCOUNTADMIN for simplicity (e.g. on a trial account). If dbt connects with
+-- another role, that role needs to read RAW.INVENTORY_SNAPSHOTS and create schemas
+-- in PARAPHARMACY_DQ.
 
 USE ROLE ACCOUNTADMIN;
+
+CREATE WAREHOUSE IF NOT EXISTS TRANSFORMING
+  WAREHOUSE_SIZE = 'XSMALL'
+  AUTO_SUSPEND = 60
+  AUTO_RESUME = TRUE
+  INITIALLY_SUSPENDED = TRUE;
 USE WAREHOUSE TRANSFORMING;
+
+CREATE DATABASE IF NOT EXISTS PARAPHARMACY_DQ;
 USE DATABASE PARAPHARMACY_DQ;
 
 CREATE SCHEMA IF NOT EXISTS RAW;
@@ -45,7 +59,7 @@ CREATE OR REPLACE TABLE INVENTORY_SNAPSHOTS (
 );
 
 
--- After uploading data/raw/inventory_snapshots.csv to @RAW_FILES via Snowsight:
+-- Part 2: after uploading data/raw/inventory_snapshots.csv to @RAW_FILES:
 
 COPY INTO PARAPHARMACY_DQ.RAW.INVENTORY_SNAPSHOTS
   FROM @PARAPHARMACY_DQ.RAW.RAW_FILES

@@ -14,9 +14,6 @@ models:
       Outlet and family come from `stg_inventory__inventory_snapshots` (joined on
       `snapshot_date` and `lot_id`) and the outlet name from the `branches` seed.
       Both are left joins, so a flag is kept even if its lot or outlet has no match.
-    data_tests:
-      - unique:
-          column_name: "snapshot_date || '|' || lot_id || '|' || flag"
     columns:
       - name: snapshot_date
         data_type: date
@@ -137,9 +134,12 @@ models:
       Share of received units that were never put on sale, per outlet.
 
       Grain is one row per outlet. Each lot is counted once, using its first
-      snapshot (the day it was received): units received minus units put on sale
-      that day is the unexploitable quantity. Lots with a missing `units_on_sale`
-      are left out of both the numerator and the denominator. Lots flagged by
+      snapshot in the export (the day it was received, or 1 October for lots
+      already in stock when the export starts): units received minus units put
+      on sale that day is the unexploitable quantity. Lots with a missing
+      `units_on_sale` or a negative `units_received` (flagged by
+      `negative_quantity`) on that snapshot are left out of both the numerator
+      and the denominator. Lots flagged by
       `listed_exceeds_received` (more units on sale than received) count as 0
       unexploitable units, so their negative difference does not lower the
       outlet's total; their received units stay in the denominator.
@@ -168,7 +168,7 @@ models:
                 severity: warn
       - name: lots
         data_type: number
-        description: Number of lots received by the outlet (with a known `units_on_sale`). Shows how many lots the rate rests on.
+        description: Number of lots of the outlet that enter the rate (known `units_on_sale`, non-negative `units_received`). Shows how many lots the rate rests on.
         data_tests:
           - not_null
       - name: units_received

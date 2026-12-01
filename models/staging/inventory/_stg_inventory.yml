@@ -74,7 +74,7 @@ models:
                 severity: error
       - name: expiry_date
         data_type: date
-        description: The date printed on the product (ISO text)
+        description: The date printed on the product
         data_tests:
           - not_null:
               config:
@@ -89,6 +89,10 @@ models:
       - name: discount_rate
         data_type: number
         description: Near-expiry discount as a fraction (`0.30` = 30% off)
+        data_tests:
+          - not_null:
+              config:
+                severity: warn
       - name: price_sale
         data_type: number
         description: Price the customer pays, after discount
@@ -109,7 +113,7 @@ models:
         data_tests:
           - not_null:
               config:
-                severity: warn
+                severity: error
           - accepted_values:
               arguments:
                 values: ['g', 'ml', 'unit']
