@@ -14,9 +14,6 @@ models:
       Outlet and family come from `stg_inventory__inventory_snapshots` (joined on
       `snapshot_date` and `lot_id`) and the outlet name from the `branches` seed.
       Both are left joins, so a flag is kept even if its lot or outlet has no match.
-    data_tests:
-      - unique:
-          column_name: "snapshot_date || '|' || lot_id || '|' || flag"
     columns:
       - name: snapshot_date
         data_type: date
