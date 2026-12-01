@@ -1,4 +1,4 @@
-/* listed_exceeds_received` 
+/* `listed_exceeds_received`
         `qty_listed > qty_recv`
         All rows */
 
@@ -23,7 +23,7 @@ select
     lot_id, 
     'remaining_mismatch' as flag, 
     units_remaining, 
-    units_on_sale - units_sold
+    units_on_sale - units_sold as expected_units_remaining
 from {{ ref('stg_inventory__inventory_snapshots') }}
 where units_remaining <> units_on_sale - units_sold
 ), 

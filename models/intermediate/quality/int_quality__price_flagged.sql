@@ -14,9 +14,7 @@ with discount_mismatch as (
         discount_rate > 0 and 
         price_sale not between round(price_before_discount * (1-discount_rate), 2) - 0.01 and 
             round(price_before_discount * (1-discount_rate), 2) + 0.01
-
--- reminder: consider rates bigger than 1, negative price of sale 
-), 
+),
 
 /*
 ppu_mismatch	
@@ -38,14 +36,7 @@ ppu_mismatch as (
             round(price_sale / nullif(pack_size,0) * 100, 2) + 0.01
 ),
 
-/*
--- there seems to be a big mistake in how the price per 100 units is measured, with this value often being 10 times what it is supposed to be 
-select 
-(select count(*) 
-from ppu_mismatch) as flagged_ppu_mismatch, 
-(select count(*)
-from {{ ref('stg_inventory__inventory_snapshots') }}) as total_rows
-*/
+/* Note: in most ppu_mismatch rows, price_per_100 is about 10 times the expected value. */
 
 
 /* negative_price	
