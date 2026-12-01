@@ -145,6 +145,22 @@ You need a Snowflake account and Python 3.
 
    The build should finish with some **warnings** (see *Data-quality checks*) and no errors.
 
+   `dbt build` builds **dev** (the profile's default target, a personal schema). `dbt build --target prod` builds **prod** (schema `PROD`), assuming your profile defines a `prod` output. Example prod output (shortened):
+
+   ```
+   Concurrency: 4 threads (target='prod')
+   1 of 98 OK loaded seed file PROD.branches ...................................... [INSERT 15 in 1.68s]
+   2 of 98 OK loaded seed file PROD.product_families .............................. [INSERT 8 in 1.72s]
+   37 of 98 OK created sql view model PROD.stg_inventory__inventory_snapshots ..... [SUCCESS 1 in 0.47s]
+   80 of 98 OK created sql view model PROD.fct_quality_flags ...................... [SUCCESS 1 in 0.70s]
+   90 of 98 OK created sql view model PROD.mart_quality_report .................... [SUCCESS 1 in 1.33s]
+   ...
+   Finished running 2 seeds, 88 data tests, 1 unit test, 7 view models in 0 hours 0 minutes and 20.39 seconds (20.39s).
+   Completed with 4 warnings:
+   ...
+   Done. PASS=94 WARN=4 ERROR=0 SKIP=0 NO-OP=0 REUSED=0 TOTAL=98
+   ```
+
 ## Project structure
 
 ```
@@ -166,4 +182,5 @@ tests/                        singular tests (one row per lot per day; one row p
 - Dashboard on the marts
 - DuckDB target, so the project runs without Snowflake
 - Incremental model on snapshot date
+- Separate Snowflake role and warehouse for prod, so dev runs can't write to `PROD` and the two don't share compute. Version 1 uses one role and one warehouse for both targets, because it runs on a trial account and the extra setup isn't worth it there.
  
