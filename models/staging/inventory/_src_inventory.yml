@@ -88,6 +88,10 @@ sources:
           - name: disc_rate
             data_type: varchar
             description: Near-expiry discount as a fraction (`0.30` = 30% off)
+            data_tests:
+              - not_null:
+                  config:
+                    severity: warn
           - name: prc_sale
             data_type: varchar
             description: Price the customer pays, after discount
