@@ -17,7 +17,9 @@ A dbt project that checks whether a retail chain's daily stock export can be tru
 - **Git and GitHub**: one branch per topic, merged into `main` through pull requests
 ## Pipeline
  
-*TODO: lineage graph screenshot (`dbt docs generate` / `dbt docs serve`).*
+![Lineage graph of the dbt project](docs/images/lineage.png)
+ 
+*Lineage graph generated with `dbt docs generate` and `dbt docs serve`.*
  
 | Layer | What happens | Models |
 |---|---|---|
@@ -38,7 +40,7 @@ A dbt project that checks whether a retail chain's daily stock export can be tru
 The rules are **models, not tests**. Each rule group returns the rows that break a rule, with one column naming the rule. A violation is a finding to report, not a reason to stop the build. `fct_quality_flags` combines all groups into one table.
  
 | Group | Rule | What it flags |
-|---|---|---|_
+|---|---|---|
 | Date type | `cold_chain_flag` & `ambient_flag` | Cold-chain lots that don't have an expiry date type (`EXP`) and a known expiry date; ambient lots whose date type differs from their product family's expected type. Quarantined lots are excluded. |
 | Date type | `missing_date_type_flag` | Lots with no date type (kept as missing in staging rather than filled from the reference table, because a missing expiry date on a cold-chain product is a food-safety question). |
 | Price | `discount_mismatch` | Sale price doesn't match list price minus the discount (tolerance ±0.01, only lots with a discount). |
@@ -49,40 +51,44 @@ The rules are **models, not tests**. Each rule group returns the rows that break
 | Quantity | `negative_quantity` | `units_received`, `units_on_sale`, `units_sold` or `units_remaining` is negative. |
  
 Rules only evaluate rows with complete input data. Missing values are reported by the `not_null` tests instead (see below).
-
+ 
 ## Marts
-
+ 
 | Mart | Grain | What it measures |
 |---|---|---|
 | `fct_quality_flags` | One row per lot, day and rule broken | All flags from the three rule models in one table, with the lot's outlet and product family. Lots that pass every rule don't appear. |
 | `mart_quality_report` | One row per day and rule | Lots that broke each rule, and the error rate. Every rule appears on every day, with 0 on days it didn't fire. |
 | `mart_unexploitable_by_outlet` | One row per outlet | Units received but never put on sale, and the unexploitable rate. |
-
+ 
 **Error rate (`mart_quality_report`).** The denominator is every lot in that day's staging snapshot, flagged or not, including quarantined lots (which the date-type rules skip). Two rates are given:
 - per rule: lots that broke this rule ÷ all lots that day;
 - any rule: lots that broke at least one rule ÷ all lots that day. A lot that breaks several rules counts once, so don't sum this rate across rules.
-
 **Unexploitable rate (`mart_unexploitable_by_outlet`).** Unexploitable units are `units_received − units_on_sale`, floored at 0; the rate is unexploitable units ÷ units received.
 - **Each lot is counted once**, from its first snapshot (the day it was received). Lots that stay in stock for several days are not counted several times.
 - **Lots with a missing `units_on_sale` are left out**, so the numerator and the denominator use the same rows.
 - **Lots flagged by `listed_exceeds_received` count as 0 unexploitable units.** They have more units on sale than received, so the difference is negative and would lower the outlet's total. Their received units stay in the denominator.
 - To break the rate down further, see the exploratory queries in `analyses/` (per outlet × product, per outlet × storage zone). When re-aggregating, compute the rate as `sum(units_unexploitable) / sum(units_received)`, not as an average of rates.
- 
 ## Data-quality checks (tests)
-
+ 
 Some tests **warn on purpose**. They measure problems in the raw export rather than stop the build. Tests on cleaned values fail the build if the cleaning doesn't work.
-
+ 
 | Check | Where | Severity | Why |
 |---|---|---|---|
-| One row per lot per day | staging | warn | Measures duplicates in the export |
+| Not null on every column | source | warn | Measures missing values in the export (only `pack_unit` and `date_type` have any) |
 | `pack_unit` has an accepted value | source | warn | Measures spelling variants in the raw data |
-| `pack_unit`, `date_type` not null | source | warn | Measures missing values in the export |
+| One row per lot per day | staging | error | Exact duplicates are removed in staging; fails if any remain |
 | `storage_zone`, `date_type`, `pack_unit` have an accepted value | staging | error | Proves the code normalisation worked |
+| `pack_unit` not null | staging | error | Proves the fill worked (missing pack units are filled with `unit`) |
 | `family_code` exists in `product_families` | staging | error | Every lot links to a product family, which the date-type rule needs |
-| Not null on every column except `discount_rate` | staging | warn | Reports missing values. The rules skip rows with a missing input, so these tests are where missing values show up |
+| Not null on every other column | staging | warn | Reports missing values. The rules skip rows with a missing input, so these tests are where missing values show up |
 | `flag` not null and an accepted value | each rule model (date type, price, quantity) | error | Every flagged row names a known rule of its group, so the flags can be counted per rule |
-
-The rule models are tested on their output only: a lot that breaks a rule is a finding, not a test failure.
+| One row per lot, day and rule | `fct_quality_flags` | error | Catches a rule flagging the same lot twice, or a join that duplicates rows when the flags are enriched with outlet and family |
+| One row per grain, key columns not null, `outlet_id` exists in `branches` | marts | error | Each mart keeps its stated grain and links to a known outlet |
+| Keys unique and not null, codes have an accepted value | seeds | error | The reference tables the rules depend on are complete and consistent |
+ 
+A lot that breaks a rule is a finding, not a test failure, so the tests on the rule models only check the `flag` column. The rule logic itself is checked by a unit test.
+ 
+**Unit test.** The date-type rule has the most branches, so its logic is also checked with a dbt unit test (`test_date_type_rule_branches`). It feeds the model seven hand-made input rows, one per case: a cold-chain lot that is correct, one with the wrong date type and one with `EXP` but no expiry date; an ambient lot that matches its family's expected type and one that doesn't; a lot with no date type; and a quarantined lot. It then checks that exactly the expected lots are flagged, with the expected rule. Unlike the tests above, it checks the SQL logic on fixed inputs, not the data. It runs with `dbt build`, or on its own with `dbt test --select test_type:unit`.
  
 ## Findings
  
@@ -134,14 +140,14 @@ dbt build
 ```
 analyses/                     exploratory queries (unexploitable rate per product and per storage zone)
 data/raw/                     raw CSV export
-docs/                         data dictionary
+docs/                         data dictionary, lineage screenshot
 models/staging/               cleaning of the raw export
-models/intermediate/quality/  data-quality rule models
+models/intermediate/quality/  data-quality rule models (the unit test is in their YAML file)
 models/marts/                 fct_quality_flags, mart_quality_report, mart_unexploitable_by_outlet
 scripts/                      data generator
 seeds/                        reference tables
 setup/                        Snowflake setup SQL
-tests/                        singular tests
+tests/                        singular tests (one row per lot per day; one row per lot, day and rule)
 ```
  
 ## Next steps (version 2)
