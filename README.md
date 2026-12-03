@@ -134,29 +134,55 @@ Every outlet's export grows over the month, from about 45–60 rows on 1 October
 
 ### Rule results
 
-[Table from `mart_quality_report`, summed over the month: one row per rule, with flagged rows and share of all rows.]
+*Totals: `mart_quality_report`, summed over the month. Breakdowns by outlet and product type: `analyses/date_type_mismatch.sql`, `analyses/price_flag_rates.sql`, `analyses/quantity_flag_rates.sql`.*
 
-| Rule | Flagged rows | Share of rows |
-|---|---|---|
-| `date_type_mismatch` | [ ] | [ ] |
-| `discount_mismatch` | [ ] | [ ] |
-| `ppu_mismatch` | [ ] | [ ] |
-| `negative_price` | [ ] | [ ] |
-| `listed_exceeds_received` | [ ] | [ ] |
-| `remaining_mismatch` | [ ] | [ ] |
-| `negative_quantity` | [ ] | [ ] |
+28.2% of rows (10,265 of 36,410) break at least one rule. Almost all of them come from one rule, `ppu_mismatch`; without it, 6.5% of rows (2,360) are flagged.
 
-[Patterns: `ppu_mismatch` (8,292 rows flagged): [2,683] with the stored value at 10× the computed one, [after checking it isn't caused by unit normalisation in staging]; [what the other 5,609 rows show].]
+The share of all rows understates rules that only apply to part of the stock, so the table also gives the share of the rows each rule can check (for example, `cold_chain_flag` only checks cold-chain lots). The two shares are the same for rules that check every row.
+
+| Rule | Flagged rows | Share of all rows | Share of rows the rule checks |
+|---|---|---|---|
+| `cold_chain_flag` | 665 | 1.83% | 19.79% (cold-chain lots) |
+| `ambient_flag` | 463 | 1.27% | 1.44% (ambient lots) |
+| `missing_date_type_flag` | 286 | 0.79% | 0.80% (all lots except quarantine) |
+| `discount_mismatch` | 304 | 0.83% | 1.14% (discounted lots) |
+| `ppu_mismatch` | 8,292 | 22.77% | 30.60% (lots sold by `g` or `ml`) |
+| `negative_price` | 55 | 0.15% | 0.15% |
+| `listed_exceeds_received` | 336 | 0.92% | 0.92% |
+| `remaining_mismatch` | 341 | 0.94% | 0.94% |
+| `negative_quantity` | 68 | 0.19% | 0.19% |
+
+A lot can break several rules, so the rows per rule add up to more than 10,265.
+
+**Price per 100 (`ppu_mismatch`): a product master-data error.**
+- 8,082 of the 8,292 flagged rows have a stored price per 100 that is 10 times the computed one, as if it were a price per kg or litre.
+- They come from 29 products (17 in skincare, 12 in sports nutrition), and every row of those products is flagged, at every outlet and on every day. In those two families, the other products are flagged at about 1% or less.
+- So the error is in how those products are set up, not in the outlets' data entry. Outlets differ little (23–35% of the rows the rule checks).
+- It isn't caused by the unit cleaning in staging: rows whose raw unit was a variant spelling (`G`, `gr`, `ML`, `mL`) are flagged at the same rate as rows already spelled `g` or `ml`. It also doesn't depend on pack size: affected products range from 15 to 800 g or ml.
+- The other 210 rows are spread over all families at about 1%: the stored value is 0.5, 1.5 or 2 times the computed one, or negative (these 28 rows are also flagged by `negative_price`).
+
+**Cold chain (`cold_chain_flag`): one in five cold-chain lots, worst at a few outlets.**
+- 19.8% of cold-chain lots have no `EXP` date type or no expiry date. Over the whole stock this is only 1.8%, because cold-chain lots are under 10% of rows.
+- The rate depends on the outlet: Bruges 45.6%, Mechelen 38.4%, Schaerbeek 27.2%, against about 5% at Ixelles and Liège Centre. Leuven has none, but it also holds far fewer cold-chain rows (80, against 167–340 elsewhere).
+- This is the most serious finding for the business: a cold-chain product without a reliable expiry date is a food-safety risk, not just a reporting error.
+
+**Ambient date type (`ambient_flag`) and missing date type (`missing_date_type_flag`).**
+- `ambient_flag` is highest for food supplements (2.6%) and skincare (2.1%) and lowest for baby food (0.1%). By outlet, Ghent Korenmarkt (3.5%) and Antwerp Meir (3.3%) are highest. Leuven and Schaerbeek have none, which suggests those outlets record the date type differently, for example by taking it from the product family; this is not yet checked.
+- Missing date types appear in every product family. Hasselt has the most (57 rows); Wavre, Mons and Schaerbeek have none.
+
+**Discounts and negative prices (`discount_mismatch`, `negative_price`): low and evenly spread.** Between 0.7% and 1.5% of discounted lots in every outlet and product family, and 55 negative prices across all groups. No pattern points to a single cause.
+
+**Quantities: two different outlet patterns.**
+- `listed_exceeds_received` depends on both outlet and product family: Mons 2.9%, Bruges 2.1% and Louvain-la-Neuve 1.9%, against nearly 0 at Ixelles, Wavre, Namur and Liège Centre; first aid 3.1% and hygiene 2.5%, against nearly 0 for over-the-counter and refrigerated products. This points to how some outlets record deliveries.
+- `remaining_mismatch` is about 1% in every product family but stands out at two outlets: Ghent Korenmarkt (3.1%) and Liège Centre (2.9%), against 0.9% or less elsewhere. This points to how those outlets count stock.
+- `negative_quantity`: 68 rows across all groups, with no pattern.
+- No quantity is missing in staging, so every quantity rule checks every row.
 
 ### Unexploitable stock
 
 [From `mart_unexploitable_by_outlet`: Mons [X]% of received units vs [Y–Z]% at the other outlets.]
 
 [From the breakdowns in `analyses/`: by storage zone and by product. Expected: Mons is high in every zone and product, so the problem is outlet-wide rather than tied to a product or zone. Confirm before writing.]
-### Rule results
- 
-*TODO: flagged rows per rule, and the patterns behind them.*
- 
 ## Recommendations
  
 *TODO: where the chain should fix problems first.*
