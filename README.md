@@ -94,29 +94,61 @@ Some tests **warn on purpose**. They measure problems in the raw export rather t
 A lot that breaks a rule is a finding, not a test failure, so the tests on the rule models only check the `flag` column. The rule logic itself is checked by a unit test.
  
 **Unit test.** The date-type rule has the most branches, so its logic is also checked with a dbt unit test (`test_date_type_rule_branches`). It feeds the model seven hand-made input rows, one per case: a cold-chain lot that is correct, one with the wrong date type and one with `EXP` but no expiry date; an ambient lot that matches its family's expected type and one that doesn't; a lot with no date type; and a quarantined lot. It then checks that exactly the expected lots are flagged, with the expected rule. Unlike the tests above, it checks the SQL logic on fixed inputs, not the data. It runs with `dbt build`, or on its own with `dbt test --select test_type:unit`.
- 
-## Findings
- 
-### Profiling (raw export, before cleaning)
- 
-The raw export has 36,522 rows; 36,410 remain after removing duplicates.
- 
-- **Duplicates:** 112 exact duplicate rows (about 0.3%): 109 different lots across 112 lot-days, spread over outlets and all 30 days, with no concentration. Not a re-sent export; consistent with random row-level duplication in the export process. Removed in staging.
+
+ ## Findings
+
+### Profiling
+
+Profiling ran in two passes: on the raw table, to find problems before cleaning, and on the staging model, to describe the cleaned data that the rules run on.
+
+#### Raw data (before cleaning)
+
+The raw export has 36,522 rows.
+
+- **Duplicates:** 112 exact duplicate rows (about 0.3%): 109 different lots across 112 lot-days, spread over outlets and all 30 days, with no concentration. Not a re-sent export at file level; consistent with random row-level duplication in the export process. Removed in staging.
 - **Pack unit spellings:** 992 rows (about 2.7%) use a variant: `G`, `gr`, `ML`, `mL`, `pc` or `pcs` instead of `g`, `ml` or `unit`. Normalised in staging.
 - **Missing pack unit:** 90 rows (about 0.25%). All of them have a price per 100 of 0, which the [data dictionary](docs/data_dictionary.md) defines as "sold by unit", so they are filled with `unit` in staging.
-- **Missing date type:** 286 rows (about 0.8%), with no visible pattern. Kept as missing and flagged by the date-type rules.
-- **Rows per outlet and day:** 449 of 450 outlet-days present: Mechelen has no export on 2026-10-14. 43–116 rows per outlet-day. Volume roughly doubles over the month in every outlet (see chart), consistent with stock building up: more lots arriving than leaving each day. Because volume changes, the quality report compares daily error *rates*, not counts. On 2026-10-14, the chain-wide rate covers 14 outlets.
+- **Missing date type:** 286 rows (about 0.8%), with no visible pattern. Kept as missing and flagged by the date-type rule (`missing_date_type_flag`).
 
-#### Export volume per outlet and day
+#### Cleaned data (staging)
 
-![Average rows per outlet per day, October 2026](docs/images/rows_per_outlet_per_day_summary.png)
+The staging model has 36,410 rows after removing the 112 duplicates.
+
+- **Failed casts:** 0. Every non-empty raw value converts to its type, so the cleaning adds no hidden missing values.
+- **Rows per outlet and day:** 449 of 450 outlet-days present (Mechelen has no export on 14 October); 43–116 rows per outlet-day, growing over the month. Details below.
+- **Units on sale per lot:** `units_on_sale` never changes between a lot's snapshots, so counting each lot from its first snapshot only avoids counting it twice. *Query: `analyses/units_on_sale_per_lot.sql`.*
+
+##### Export volume per outlet and day
+
+![Average rows per outlet per day, October 2026](docs/images/[file_name].png)
 
 *Queries: `analyses/rows_per_outlet_per_day.sql`, `analyses/missing_day.sql`, `analyses/volume_growth_reason.sql`.*
 
-All 15 outlets sent a daily export, except Mechelen on 2026-10-14 (449 of 450 outlet-days). The missing day is absent from the raw export itself: no rows were lost in staging (0 failed casts, no missing snapshot dates).
+All 15 outlets sent a daily export, except Mechelen on 14 October (449 of 450 outlet-days). The day is missing from the raw export itself, not lost in staging. On that day, the chain-wide rates in `mart_quality_report` cover 14 outlets.
 
-Every outlet's export grows over the month, from about 45–60 rows on 1 October to about 85–115 on 30 October. Each day, more lots arrive than leave, so stock in the snapshot builds up. Because of this, daily flag counts would rise even if data quality stayed the same, which is why `mart_quality_report` reports each rule as a share of the day's lots.
+Every outlet's export grows over the month, from about 45–60 rows on 1 October to about 85–115 on 30 October. Each lot appears in every daily snapshot until it sells out or is removed, and between 2 and 29 October about [X] lots arrive each day across the chain while about [Y] leave, so the snapshot builds up. Because of this, daily flag counts would rise even if data quality stayed the same, which is why `mart_quality_report` reports each rule as a share of the day's lots.
 
+### Rule results
+
+[Table from `mart_quality_report`, summed over the month: one row per rule, with flagged rows and share of all rows.]
+
+| Rule | Flagged rows | Share of rows |
+|---|---|---|
+| `date_type_mismatch` | [ ] | [ ] |
+| `discount_mismatch` | [ ] | [ ] |
+| `ppu_mismatch` | [ ] | [ ] |
+| `negative_price` | [ ] | [ ] |
+| `listed_exceeds_received` | [ ] | [ ] |
+| `remaining_mismatch` | [ ] | [ ] |
+| `negative_quantity` | [ ] | [ ] |
+
+[Patterns: `ppu_mismatch` (8,292 rows flagged): [2,683] with the stored value at 10× the computed one, [after checking it isn't caused by unit normalisation in staging]; [what the other 5,609 rows show].]
+
+### Unexploitable stock
+
+[From `mart_unexploitable_by_outlet`: Mons [X]% of received units vs [Y–Z]% at the other outlets.]
+
+[From the breakdowns in `analyses/`: by storage zone and by product. Expected: Mons is high in every zone and product, so the problem is outlet-wide rather than tied to a product or zone. Confirm before writing.]
 ### Rule results
  
 *TODO: flagged rows per rule, and the patterns behind them.*
