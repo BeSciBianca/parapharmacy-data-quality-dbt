@@ -8,12 +8,15 @@ with joined as (
 select * from {{ ref('stg_inventory__inventory_snapshots') }} stg
     left join {{ ref('product_families') }} seed
         on stg.family_code = seed.family_cd
+    left join {{ ref('branches') }} b
+        on b.branch_hash = stg.outlet_id
 ),
 
 cold_chain_flag as (
     select 
         snapshot_date, 
         lot_id,
+        branch_name as outlet_name,
         date_type as actual_date_type,
         'EXP' as expected_date_type, 
         'cold_chain_flag' as flag
@@ -26,6 +29,7 @@ ambient_flag as (
     select 
         snapshot_date, 
         lot_id,
+        branch_name as outlet_name,
         date_type as actual_date_type,
         expected_date_type, 
         'ambient_flag' as flag
@@ -37,6 +41,7 @@ missing_date_type_flag as (
     select 
         snapshot_date, 
         lot_id,
+        branch_name as outlet_name,
         date_type as actual_date_type,
         expected_date_type, 
         'missing_date_type_flag' as flag
@@ -45,9 +50,9 @@ missing_date_type_flag as (
 )
 
 select 
-    snapshot_date, lot_id, flag
+    snapshot_date, outlet_name, lot_id, flag
 from cold_chain_flag 
-    union all select snapshot_date, lot_id, flag
+    union all select snapshot_date, outlet_name, lot_id, flag
         from ambient_flag 
-    union all select snapshot_date, lot_id, flag
+    union all select snapshot_date, outlet_name, lot_id, flag
         from missing_date_type_flag
