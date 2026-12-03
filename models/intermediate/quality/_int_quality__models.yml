@@ -16,6 +16,9 @@ models:
       - name: snapshot_date
         data_type: date
         description: Date of the daily snapshot in which the lot was flagged.
+      - name: outlet_name
+        data_type: varchar
+        description: Display name of the outlet holding the flagged lot, from `branches.branch_name` (joined on `outlet_id` = `branch_hash`). NULL if the outlet is not in the `branches` seed.
       - name: lot_id
         data_type: varchar
         description: Flagged stock lot. Joins to `stg_inventory__inventory_snapshots` on `lot_id` and `snapshot_date`.
@@ -47,6 +50,9 @@ models:
       - name: snapshot_date
         data_type: date
         description: Date of the daily snapshot in which the lot was flagged.
+      - name: outlet_name
+        data_type: varchar
+        description: Display name of the outlet holding the flagged lot, from `branches.branch_name` (joined on `outlet_id` = `branch_hash`). NULL if the outlet is not in the `branches` seed.
       - name: lot_id
         data_type: varchar
         description: Flagged stock lot. Joins to `stg_inventory__inventory_snapshots` on `lot_id` and `snapshot_date`.
@@ -79,6 +85,9 @@ models:
       - name: snapshot_date
         data_type: date
         description: Date of the daily snapshot in which the lot was flagged.
+      - name: outlet_name
+        data_type: varchar
+        description: Display name of the outlet holding the flagged lot, from `branches.branch_name` (joined on `outlet_id` = `branch_hash`). NULL if the outlet is not in the `branches` seed.
       - name: lot_id
         data_type: varchar
         description: Flagged stock lot. Joins to `stg_inventory__inventory_snapshots` on `lot_id` and `snapshot_date`.
@@ -97,20 +106,23 @@ unit_tests:
     given:
       - input: ref('stg_inventory__inventory_snapshots')
         rows:
-          - {snapshot_date: '2026-10-01', lot_id: L1, storage_zone: C, family_code: F1, date_type: EXP, expiry_date: '2026-11-01'}
-          - {snapshot_date: '2026-10-01', lot_id: L2, storage_zone: C, family_code: F1, date_type: BBE, expiry_date: '2026-11-01'}
-          - {snapshot_date: '2026-10-01', lot_id: L3, storage_zone: C, family_code: F1, date_type: EXP, expiry_date: null}   # EXP but no date → cold_chain_flag
-          - {snapshot_date: '2026-10-01', lot_id: L4, storage_zone: A, family_code: F2, date_type: BBE, expiry_date: '2026-11-01'}  # matches family → pass
-          - {snapshot_date: '2026-10-01', lot_id: L5, storage_zone: A, family_code: F2, date_type: EXP, expiry_date: '2026-11-01'}  # wrong type for family → ambient_flag
-          - {snapshot_date: '2026-10-01', lot_id: L6, storage_zone: A, family_code: F2, date_type: null, expiry_date: null}   # → missing_date_type_flag
-          - {snapshot_date: '2026-10-01', lot_id: L7, storage_zone: Q, family_code: F1, date_type: null, expiry_date: null}   # quarantine → excluded
+          - {snapshot_date: '2026-10-01', lot_id: L1, outlet_id: O1, storage_zone: C, family_code: F1, date_type: EXP, expiry_date: '2026-11-01'}
+          - {snapshot_date: '2026-10-01', lot_id: L2, outlet_id: O1, storage_zone: C, family_code: F1, date_type: BBE, expiry_date: '2026-11-01'}
+          - {snapshot_date: '2026-10-01', lot_id: L3, outlet_id: O1, storage_zone: C, family_code: F1, date_type: EXP, expiry_date: null}   # EXP but no date → cold_chain_flag
+          - {snapshot_date: '2026-10-01', lot_id: L4, outlet_id: O1, storage_zone: A, family_code: F2, date_type: BBE, expiry_date: '2026-11-01'}  # matches family → pass
+          - {snapshot_date: '2026-10-01', lot_id: L5, outlet_id: O1, storage_zone: A, family_code: F2, date_type: EXP, expiry_date: '2026-11-01'}  # wrong type for family → ambient_flag
+          - {snapshot_date: '2026-10-01', lot_id: L6, outlet_id: O1, storage_zone: A, family_code: F2, date_type: null, expiry_date: null}   # → missing_date_type_flag
+          - {snapshot_date: '2026-10-01', lot_id: L7, outlet_id: O1, storage_zone: Q, family_code: F1, date_type: null, expiry_date: null}   # quarantine → excluded
       - input: ref('product_families')
         rows:
           - {family_cd: F1, expected_date_type: EXP}
           - {family_cd: F2, expected_date_type: BBE}
+      - input: ref('branches')
+        rows:
+          - {branch_hash: O1, branch_name: Outlet One}
     expect:
       rows:
-        - {snapshot_date: '2026-10-01', lot_id: L2, flag: cold_chain_flag}
-        - {snapshot_date: '2026-10-01', lot_id: L3, flag: cold_chain_flag}
-        - {snapshot_date: '2026-10-01', lot_id: L5, flag: ambient_flag}
-        - {snapshot_date: '2026-10-01', lot_id: L6, flag: missing_date_type_flag}
+        - {snapshot_date: '2026-10-01', outlet_name: Outlet One, lot_id: L2, flag: cold_chain_flag}
+        - {snapshot_date: '2026-10-01', outlet_name: Outlet One, lot_id: L3, flag: cold_chain_flag}
+        - {snapshot_date: '2026-10-01', outlet_name: Outlet One, lot_id: L5, flag: ambient_flag}
+        - {snapshot_date: '2026-10-01', outlet_name: Outlet One, lot_id: L6, flag: missing_date_type_flag}

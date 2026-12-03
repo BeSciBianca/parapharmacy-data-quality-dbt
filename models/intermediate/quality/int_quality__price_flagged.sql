@@ -2,14 +2,21 @@
     prc_sale ≠ prc_list × (1 − disc_rate)	
     Only where disc_rate > 0 */
 
-with discount_mismatch as (
+with joined as (
+select * from {{ ref('stg_inventory__inventory_snapshots') }} stg
+    left join {{ ref('branches') }} b
+        on b.branch_hash = stg.outlet_id
+),
+
+discount_mismatch as (
     select 
         snapshot_date, 
         lot_id, 
+        branch_name as outlet_name, 
         'discount_mismatch' as flag, 
         price_sale,
         round(price_before_discount * (1-discount_rate), 2) as expected_price_sale
-    from {{ ref('stg_inventory__inventory_snapshots') }}
+    from joined
     where 
         discount_rate > 0 and 
         price_sale not between round(price_before_discount * (1-discount_rate), 2) - 0.01 and 
@@ -26,11 +33,12 @@ ppu_mismatch as (
     select 
         snapshot_date, 
         lot_id, 
+        branch_name as outlet_name, 
         'ppu_mismatch' as flag, 
         price_per_100, 
         price_sale,
         pack_size
-    from {{ ref('stg_inventory__inventory_snapshots') }}
+    from joined
     where pack_unit in('ml', 'g') and 
         price_per_100 not between round(price_sale / nullif(pack_size,0) * 100, 2) - 0.01 and 
             round(price_sale / nullif(pack_size,0) * 100, 2) + 0.01
@@ -47,18 +55,18 @@ negative_price as (
     select 
         snapshot_date, 
         lot_id, 
+        branch_name as outlet_name, 
         'negative_price' as flag
-    from {{ ref('stg_inventory__inventory_snapshots') }}
+    from joined
     where price_before_discount < 0 
         or price_sale < 0 
         or price_per_100 < 0
 )
 
 
-select snapshot_date, lot_id, flag 
+select snapshot_date, outlet_name, lot_id, flag 
 from discount_mismatch
-    union all select snapshot_date, lot_id, flag
+    union all select snapshot_date, outlet_name, lot_id, flag
         from ppu_mismatch
-    union all select snapshot_date, lot_id, flag 
-        from negative_price 
-
+    union all select snapshot_date, outlet_name, lot_id, flag 
+        from negative_price

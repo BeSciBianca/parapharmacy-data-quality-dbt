@@ -43,7 +43,7 @@ The rules are **models, not tests**. Each rule group returns the rows that break
  
 | Group | Rule | What it flags |
 |---|---|---|
-| Date type | `cold_chain_flag` & `ambient_flag` | Cold-chain lots that don't have an expiry date type (`EXP`) and a known expiry date; ambient lots whose date type differs from their product family's expected type. Quarantined lots are excluded. |
+| Date type | `cold_chain_flag` & `ambient_flag` | Cold-chain lots that don't have an expiry date type (`EXP`) or a known expiry date; ambient lots whose date type differs from their product family's expected type. Quarantined lots are excluded. |
 | Date type | `missing_date_type_flag` | Lots with no date type (kept as missing in staging rather than filled from the reference table, because a missing expiry date on a cold-chain product is a food-safety question). |
 | Price | `discount_mismatch` | Sale price doesn't match list price minus the discount (tolerance ±0.01, only lots with a discount). |
 | Price | `ppu_mismatch` | Price per 100 doesn't match the sale price and pack size (`price_per_100` ≠ `price_sale` / `pack_size` × 100, tolerance ±0.01). Only applies to lots sold by `g` or `ml`; lots with a `pack_size` of 0 aren't evaluated. |
@@ -94,22 +94,113 @@ Some tests **warn on purpose**. They measure problems in the raw export rather t
 A lot that breaks a rule is a finding, not a test failure, so the tests on the rule models only check the `flag` column. The rule logic itself is checked by a unit test.
  
 **Unit test.** The date-type rule has the most branches, so its logic is also checked with a dbt unit test (`test_date_type_rule_branches`). It feeds the model seven hand-made input rows, one per case: a cold-chain lot that is correct, one with the wrong date type and one with `EXP` but no expiry date; an ambient lot that matches its family's expected type and one that doesn't; a lot with no date type; and a quarantined lot. It then checks that exactly the expected lots are flagged, with the expected rule. Unlike the tests above, it checks the SQL logic on fixed inputs, not the data. It runs with `dbt build`, or on its own with `dbt test --select test_type:unit`.
- 
-## Findings
- 
-### Profiling (raw export, before cleaning)
- 
-The raw export has 36,522 rows; 36,410 remain after removing duplicates.
- 
-- **Duplicates:** 112 exact duplicate rows (about 0.3%): 109 different lots across 112 lot-days, spread over outlets and all 30 days, with no concentration. Not a re-sent export; consistent with random row-level duplication in the export process. Removed in staging.
+
+ ## Findings
+
+### Profiling
+
+Profiling ran in two passes: on the raw table, to find problems before cleaning, and on the staging model, to describe the cleaned data that the rules run on.
+
+#### Raw data (before cleaning)
+
+The raw export has 36,522 rows.
+
+- **Duplicates:** 112 exact duplicate rows (about 0.3%): 109 different lots across 112 lot-days, spread over outlets and all 30 days, with no concentration. Not a re-sent export at file level; consistent with random row-level duplication in the export process. Removed in staging.
 - **Pack unit spellings:** 992 rows (about 2.7%) use a variant: `G`, `gr`, `ML`, `mL`, `pc` or `pcs` instead of `g`, `ml` or `unit`. Normalised in staging.
 - **Missing pack unit:** 90 rows (about 0.25%). All of them have a price per 100 of 0, which the [data dictionary](docs/data_dictionary.md) defines as "sold by unit", so they are filled with `unit` in staging.
-- **Missing date type:** 286 rows (about 0.8%), with no visible pattern. Kept as missing and flagged by the date-type rules.
+- **Missing date type:** 286 rows (about 0.8%), with no visible pattern. Kept as missing and flagged by the date-type rule (`missing_date_type_flag`).
+
+#### Cleaned data (staging)
+
+The staging model has 36,410 rows after removing the 112 duplicates.
+
+- **Failed casts:** 0. Every non-empty raw value converts to its type, so the cleaning adds no hidden missing values.
+- **Rows per outlet and day:** 449 of 450 outlet-days present (Mechelen has no export on 14 October); 43–116 rows per outlet-day, growing over the month. Details below.
+- **Units on sale per lot:** `units_on_sale` never changes between a lot's snapshots, so counting each lot from its first snapshot only avoids counting it twice. *Query: `analyses/units_on_sale_per_lot.sql`.*
+
+##### Export volume per outlet and day
+
+*Queries: `analyses/rows_per_outlet_per_day.sql`, `analyses/missing_day.sql`, `analyses/volume_growth_reason.sql`.*
+
+All 15 outlets sent a daily export, except Mechelen on 14 October (449 of 450 outlet-days). The day is missing from the raw export itself, not lost in staging. On that day, the chain-wide rates in `mart_quality_report` cover 14 outlets.
+
+Average daily volume differs by outlet, from 72 rows (Brussels Centre) to about 90 (Ixelles). Mechelen's average is over 29 days.
+
+![Average daily rows by outlet, October 2026](docs/images/rows_per_outlet_per_day_summary.png)
+
+Every outlet's export grows over the month, from about 45–60 rows on 1 October to about 85–115 on 30 October. Each lot appears in every daily snapshot until it sells out or is removed, and between 2 and 29 October about 51 lots arrive each day across the chain while about 26 leave, so the snapshot builds up. Because of this, daily flag counts would rise even if data quality stayed the same, which is why `mart_quality_report` reports each rule as a share of the day's lots.
+
+![Average rows per day across outlets, October 2026](docs/images/avg_outlet_rows_per_day.png)
 
 ### Rule results
- 
-*TODO: flagged rows per rule, and the patterns behind them.*
- 
+
+*Totals: `mart_quality_report`, summed over the month (`analyses/rule_results_totals.sql`). Breakdowns by outlet and product type: `analyses/date_type_mismatch.sql`, `analyses/price_flag_rates.sql`, `analyses/quantity_flag_rates.sql`.*
+
+28.2% of rows (10,265 of 36,410) break at least one rule. Almost all of them come from one rule, `ppu_mismatch`; without it, 6.5% of rows (2,360) are flagged.
+
+The share of all rows understates rules that only apply to part of the stock, so the table also gives the share of the rows each rule can check (for example, `cold_chain_flag` only checks cold-chain lots). The two shares are the same for rules that check every row.
+
+| Rule | Flagged rows | Share of all rows | Share of rows the rule checks |
+|---|---|---|---|
+| `cold_chain_flag` | 665 | 1.83% | 19.79% (cold-chain lots) |
+| `ambient_flag` | 463 | 1.27% | 1.44% (ambient lots) |
+| `missing_date_type_flag` | 286 | 0.79% | 0.80% (all lots except quarantine) |
+| `discount_mismatch` | 304 | 0.83% | 1.14% (discounted lots) |
+| `ppu_mismatch` | 8,292 | 22.77% | 30.60% (lots sold by `g` or `ml`) |
+| `negative_price` | 55 | 0.15% | 0.15% |
+| `listed_exceeds_received` | 336 | 0.92% | 0.92% |
+| `remaining_mismatch` | 341 | 0.94% | 0.94% |
+| `negative_quantity` | 68 | 0.19% | 0.19% |
+
+A lot can break several rules, so the rows per rule add up to more than 10,265.
+
+**Price per 100 (`ppu_mismatch`): a product master-data error.** *Queries: `analyses/ppu_mismatch_ratio.sql`, `analyses/ppu_mismatch_by_product.sql`, `analyses/ppu_mismatch_by_raw_unit.sql`.*
+- 8,082 of the 8,292 flagged rows have a stored price per 100 that is 10 times the computed one, as if it were a price per kg or litre.
+- They come from 29 products (17 in skincare, 12 in sports nutrition), and every row of those products is flagged, at every outlet and on every day. In those two families, the other products are flagged at about 1% or less.
+- So the error is in how those products are set up, not in the outlets' data entry. Outlets differ little (23–35% of the rows the rule checks).
+- It isn't caused by the unit cleaning in staging: rows whose raw unit was a variant spelling (`G`, `gr`, `ML`, `mL`) are flagged at the same rate as rows already spelled `g` or `ml`. It also doesn't depend on pack size: affected products range from 15 to 800 g or ml.
+- The other 210 rows are spread over all families at about 1%: the stored value is 0.5, 1.5 or 2 times the computed one, or negative (these 28 rows are also flagged by `negative_price`).
+
+**Cold chain (`cold_chain_flag`): one in five cold-chain lots, worst at a few outlets.**
+- 19.8% of cold-chain lots have no `EXP` date type or no expiry date. Over the whole stock this is only 1.8%, because cold-chain lots are under 10% of rows.
+- The rate depends on the outlet: Bruges 45.6%, Mechelen 38.4%, Schaerbeek 27.2%, against about 5% at Ixelles and Liège Centre. Leuven has none, but it also holds far fewer cold-chain rows (80, against 167–340 elsewhere).
+- This is the most serious finding for the business: a cold-chain product without a reliable expiry date is a food-safety risk, not just a reporting error.
+
+**Ambient date type (`ambient_flag`) and missing date type (`missing_date_type_flag`).**
+- `ambient_flag` is highest for food supplements (2.6%) and skincare (2.1%) and lowest for baby food (0.1%). By outlet, Ghent Korenmarkt (3.5%) and Antwerp Meir (3.3%) are highest. Leuven and Schaerbeek have none, which suggests those outlets record the date type differently, for example by taking it from the product family.
+- Missing date types appear in every product family. Hasselt has the most (57 rows); Wavre, Mons and Schaerbeek have none.
+
+**Discounts and negative prices (`discount_mismatch`, `negative_price`): low and evenly spread.** Between 0.7% and 1.5% of discounted lots in every outlet and product family, and 55 negative prices across all groups. No pattern points to a single cause.
+
+**Quantities: two different outlet patterns.**
+- `listed_exceeds_received` depends on both outlet and product family: Mons 2.9%, Bruges 2.1% and Louvain-la-Neuve 1.9%, against nearly 0 at Ixelles, Wavre, Namur and Liège Centre; first aid 3.1% and hygiene 2.5%, against nearly 0 for over-the-counter and refrigerated products. This points to how some outlets record deliveries.
+- `remaining_mismatch` is about 1% in every product family but stands out at two outlets: Ghent Korenmarkt (3.1%) and Liège Centre (2.9%), against 0.9% or less elsewhere. This points to how those outlets count stock.
+- `negative_quantity`: 68 rows across all groups, with no pattern.
+- No quantity is missing in staging, so every quantity rule checks every row.
+
+### Unexploitable stock
+
+*Per outlet: `mart_unexploitable_by_outlet`. Breakdowns: `analyses/unexploitable_mons_vs_others.sql` (Mons against the other outlets, by zone, family and period), `analyses/unexploitable_by_outlet_storage_zone.sql`, `analyses/unexploitable_by_outlet_product.sql`.*
+
+Across the chain, 1.78% of received units (1,073 of 60,243, over 2,230 lots) were never put on sale.
+
+**Mons is the outlier: 8.49% of received units, against 0.69–1.93% at the other 14 outlets.** Its 377 unexploitable units are 35% of the chain's total, from 7% of the lots.
+
+| Outlet | Lots | Units received | Unexploitable units | Unexploitable rate |
+|---|---|---|---|---|
+| Mons | 153 | 4,438 | 377 | 8.49% |
+| Liège Centre | 149 | 4,201 | 81 | 1.93% |
+| Bruges | 142 | 3,622 | 67 | 1.85% |
+| … (11 outlets) | | | | 0.74–1.68% |
+| Wavre | 135 | 3,631 | 25 | 0.69% |
+
+**The problem is outlet-wide, not tied to a product or storage zone.**
+- Mons is higher than the other outlets in every storage zone (ambient 7.9% vs 1.3%, cold chain 11.9% vs 1.1%) and in every product family (3.4% to 18.7%, against 0.8% to 1.6% elsewhere).
+- Mons has about 4–28 lots per family, so the rate of a single family is noisy; the point is that every family is high, not which one is highest.
+- More lots are affected (35% of Mons lots have unexploitable units, against 10% elsewhere), and affected lots lose more (on average about 25% of their units, against 12%).
+- It is not a one-off: the rate is high in every part of the month and rises from 5.7% for lots received on 2–10 October to 13.0% for 21–30 October (about 30–50 lots per period), while the other outlets stay at 1.1–1.4%.
+- Mons also has the highest `listed_exceeds_received` rate (2.9%; see *Rule results*). Units received and units listed disagree at Mons in both directions, which points to how Mons records deliveries and puts them on sale. Lots that list more than they received count as 0 unexploitable units, so they don't offset the 8.49%.
+
 ## Recommendations
  
 *TODO: where the chain should fix problems first.*
@@ -164,8 +255,8 @@ You need a Snowflake account and Python 3.
 ## Project structure
 
 ```
-analyses/                     exploratory queries (unexploitable rate per outlet × product and per outlet × storage zone,
-                              cast-failure check, codegen helper); compiled by dbt, not built
+analyses/                     exploratory queries behind the findings (profiling, flag rates per outlet and product type,
+                              ppu_mismatch patterns, unexploitable stock breakdowns, codegen helper); compiled by dbt, not built
 data/raw/                     raw CSV export
 docs/                         data dictionary, lineage screenshot (images/)
 models/staging/               cleaning of the raw export, source and column documentation
