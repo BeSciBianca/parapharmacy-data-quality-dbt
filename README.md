@@ -120,13 +120,17 @@ The staging model has 36,410 rows after removing the 112 duplicates.
 
 ##### Export volume per outlet and day
 
-![Average rows per outlet per day, October 2026](docs/images/[file_name].png)
-
 *Queries: `analyses/rows_per_outlet_per_day.sql`, `analyses/missing_day.sql`, `analyses/volume_growth_reason.sql`.*
 
 All 15 outlets sent a daily export, except Mechelen on 14 October (449 of 450 outlet-days). The day is missing from the raw export itself, not lost in staging. On that day, the chain-wide rates in `mart_quality_report` cover 14 outlets.
 
-Every outlet's export grows over the month, from about 45–60 rows on 1 October to about 85–115 on 30 October. Each lot appears in every daily snapshot until it sells out or is removed, and between 2 and 29 October about [X] lots arrive each day across the chain while about [Y] leave, so the snapshot builds up. Because of this, daily flag counts would rise even if data quality stayed the same, which is why `mart_quality_report` reports each rule as a share of the day's lots.
+Average daily volume differs by outlet, from 72 rows (Brussels Centre) to about 90 (Ixelles). Mechelen's average is over 29 days.
+
+![Average daily rows by outlet, October 2026](docs/images/rows_per_outlet_per_day_summary.png)
+
+Every outlet's export grows over the month, from about 45–60 rows on 1 October to about 85–115 on 30 October. Each lot appears in every daily snapshot until it sells out or is removed, and between 2 and 29 October about 51 lots arrive each day across the chain while about 26 leave, so the snapshot builds up. Because of this, daily flag counts would rise even if data quality stayed the same, which is why `mart_quality_report` reports each rule as a share of the day's lots.
+
+![Average rows per day across outlets, October 2026](docs/images/avg_outlet_rows_per_day.png)
 
 ### Rule results
 

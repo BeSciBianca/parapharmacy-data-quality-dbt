@@ -9,8 +9,15 @@ arrivals as (
 departures as (
     select last_seen as snapshot_date, count(*) as last_seen_lots from lots group by last_seen
 )
+/*
 select a.snapshot_date, a.new_lots, d.last_seen_lots
 from arrivals as a
 left join departures as d
     on a.snapshot_date = d.snapshot_date
-order by a.snapshot_date
+order by a.snapshot_date */
+
+select avg(a.new_lots) as average_arrivals, avg(d.last_seen_lots) as average_departures
+from arrivals as a
+left join departures as d
+    on a.snapshot_date = d.snapshot_date
+where a.snapshot_date between '2026-10-02' and '2026-10-29' and d.snapshot_date between '2026-10-02' and '2026-10-29'
