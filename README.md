@@ -134,7 +134,7 @@ Every outlet's export grows over the month, from about 45–60 rows on 1 October
 
 ### Rule results
 
-*Totals: `mart_quality_report`, summed over the month. Breakdowns by outlet and product type: `analyses/date_type_mismatch.sql`, `analyses/price_flag_rates.sql`, `analyses/quantity_flag_rates.sql`.*
+*Totals: `mart_quality_report`, summed over the month (`analyses/rule_results_totals.sql`). Breakdowns by outlet and product type: `analyses/date_type_mismatch.sql`, `analyses/price_flag_rates.sql`, `analyses/quantity_flag_rates.sql`.*
 
 28.2% of rows (10,265 of 36,410) break at least one rule. Almost all of them come from one rule, `ppu_mismatch`; without it, 6.5% of rows (2,360) are flagged.
 
@@ -154,7 +154,7 @@ The share of all rows understates rules that only apply to part of the stock, so
 
 A lot can break several rules, so the rows per rule add up to more than 10,265.
 
-**Price per 100 (`ppu_mismatch`): a product master-data error.**
+**Price per 100 (`ppu_mismatch`): a product master-data error.** *Queries: `analyses/ppu_mismatch_ratio.sql`, `analyses/ppu_mismatch_by_product.sql`, `analyses/ppu_mismatch_by_raw_unit.sql`.*
 - 8,082 of the 8,292 flagged rows have a stored price per 100 that is 10 times the computed one, as if it were a price per kg or litre.
 - They come from 29 products (17 in skincare, 12 in sports nutrition), and every row of those products is flagged, at every outlet and on every day. In those two families, the other products are flagged at about 1% or less.
 - So the error is in how those products are set up, not in the outlets' data entry. Outlets differ little (23–35% of the rows the rule checks).
@@ -180,9 +180,27 @@ A lot can break several rules, so the rows per rule add up to more than 10,265.
 
 ### Unexploitable stock
 
-[From `mart_unexploitable_by_outlet`: Mons [X]% of received units vs [Y–Z]% at the other outlets.]
+*Per outlet: `mart_unexploitable_by_outlet`. Breakdowns: `analyses/unexploitable_mons_vs_others.sql` (Mons against the other outlets, by zone, family and period), `analyses/unexploitable_by_outlet_storage_zone.sql`, `analyses/unexploitable_by_outlet_product.sql`.*
 
-[From the breakdowns in `analyses/`: by storage zone and by product. Expected: Mons is high in every zone and product, so the problem is outlet-wide rather than tied to a product or zone. Confirm before writing.]
+Across the chain, 1.78% of received units (1,073 of 60,243, over 2,230 lots) were never put on sale.
+
+**Mons is the outlier: 8.49% of received units, against 0.69–1.93% at the other 14 outlets.** Its 377 unexploitable units are 35% of the chain's total, from 7% of the lots.
+
+| Outlet | Lots | Units received | Unexploitable units | Unexploitable rate |
+|---|---|---|---|---|
+| Mons | 153 | 4,438 | 377 | 8.49% |
+| Liège Centre | 149 | 4,201 | 81 | 1.93% |
+| Bruges | 142 | 3,622 | 67 | 1.85% |
+| … (11 outlets) | | | | 0.74–1.68% |
+| Wavre | 135 | 3,631 | 25 | 0.69% |
+
+**The problem is outlet-wide, not tied to a product or storage zone.**
+- Mons is higher than the other outlets in every storage zone (ambient 7.9% vs 1.3%, cold chain 11.9% vs 1.1%) and in every product family (3.4% to 18.7%, against 0.8% to 1.6% elsewhere).
+- Mons has about 4–28 lots per family, so the rate of a single family is noisy; the point is that every family is high, not which one is highest.
+- More lots are affected (35% of Mons lots have unexploitable units, against 10% elsewhere), and affected lots lose more (on average about 25% of their units, against 12%).
+- It is not a one-off: the rate is high in every part of the month and rises from 5.7% for lots received on 2–10 October to 13.0% for 21–30 October (about 30–50 lots per period), while the other outlets stay at 1.1–1.4%.
+- Mons also has the highest `listed_exceeds_received` rate (2.9%; see *Rule results*). Units received and units listed disagree at Mons in both directions, which points to how Mons records deliveries and puts them on sale. Lots that list more than they received count as 0 unexploitable units, so they don't offset the 8.49%.
+
 ## Recommendations
  
 *TODO: where the chain should fix problems first.*
@@ -237,8 +255,8 @@ You need a Snowflake account and Python 3.
 ## Project structure
 
 ```
-analyses/                     exploratory queries (unexploitable rate per outlet × product and per outlet × storage zone,
-                              cast-failure check, codegen helper); compiled by dbt, not built
+analyses/                     exploratory queries behind the findings (profiling, flag rates per outlet and product type,
+                              ppu_mismatch patterns, unexploitable stock breakdowns, codegen helper); compiled by dbt, not built
 data/raw/                     raw CSV export
 docs/                         data dictionary, lineage screenshot (images/)
 models/staging/               cleaning of the raw export, source and column documentation
