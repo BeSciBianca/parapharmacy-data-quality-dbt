@@ -105,6 +105,17 @@ The raw export has 36,522 rows; 36,410 remain after removing duplicates.
 - **Pack unit spellings:** 992 rows (about 2.7%) use a variant: `G`, `gr`, `ML`, `mL`, `pc` or `pcs` instead of `g`, `ml` or `unit`. Normalised in staging.
 - **Missing pack unit:** 90 rows (about 0.25%). All of them have a price per 100 of 0, which the [data dictionary](docs/data_dictionary.md) defines as "sold by unit", so they are filled with `unit` in staging.
 - **Missing date type:** 286 rows (about 0.8%), with no visible pattern. Kept as missing and flagged by the date-type rules.
+- **Rows per outlet and day:** 449 of 450 outlet-days present: Mechelen has no export on 2026-10-14. 43–116 rows per outlet-day. Volume roughly doubles over the month in every outlet (see chart), consistent with stock building up: more lots arriving than leaving each day. Because volume changes, the quality report compares daily error *rates*, not counts. On 2026-10-14, the chain-wide rate covers 14 outlets.
+
+#### Export volume per outlet and day
+
+![Average rows per outlet per day, October 2026](docs/images/rows_per_outlet_per_day_summary.png)
+
+*Queries: `analyses/rows_per_outlet_per_day.sql`, `analyses/missing_day.sql`, `analyses/volume_growth_reason.sql`.*
+
+All 15 outlets sent a daily export, except Mechelen on 2026-10-14 (449 of 450 outlet-days). The missing day is absent from the raw export itself: no rows were lost in staging (0 failed casts, no missing snapshot dates).
+
+Every outlet's export grows over the month, from about 45–60 rows on 1 October to about 85–115 on 30 October. Each day, more lots arrive than leave, so stock in the snapshot builds up. Because of this, daily flag counts would rise even if data quality stayed the same, which is why `mart_quality_report` reports each rule as a share of the day's lots.
 
 ### Rule results
  
