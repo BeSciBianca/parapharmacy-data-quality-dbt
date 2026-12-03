@@ -43,7 +43,7 @@ The rules are **models, not tests**. Each rule group returns the rows that break
  
 | Group | Rule | What it flags |
 |---|---|---|
-| Date type | `cold_chain_flag` & `ambient_flag` | Cold-chain lots that don't have an expiry date type (`EXP`) and a known expiry date; ambient lots whose date type differs from their product family's expected type. Quarantined lots are excluded. |
+| Date type | `cold_chain_flag` & `ambient_flag` | Cold-chain lots that don't have an expiry date type (`EXP`) or a known expiry date; ambient lots whose date type differs from their product family's expected type. Quarantined lots are excluded. |
 | Date type | `missing_date_type_flag` | Lots with no date type (kept as missing in staging rather than filled from the reference table, because a missing expiry date on a cold-chain product is a food-safety question). |
 | Price | `discount_mismatch` | Sale price doesn't match list price minus the discount (tolerance ±0.01, only lots with a discount). |
 | Price | `ppu_mismatch` | Price per 100 doesn't match the sale price and pack size (`price_per_100` ≠ `price_sale` / `pack_size` × 100, tolerance ±0.01). Only applies to lots sold by `g` or `ml`; lots with a `pack_size` of 0 aren't evaluated. |
@@ -198,7 +198,7 @@ Across the chain, 1.78% of received units (1,073 of 60,243, over 2,230 lots) wer
 - Mons is higher than the other outlets in every storage zone (ambient 7.9% vs 1.3%, cold chain 11.9% vs 1.1%) and in every product family (3.4% to 18.7%, against 0.8% to 1.6% elsewhere).
 - Mons has about 4–28 lots per family, so the rate of a single family is noisy; the point is that every family is high, not which one is highest.
 - More lots are affected (35% of Mons lots have unexploitable units, against 10% elsewhere), and affected lots lose more (on average about 25% of their units, against 12%).
-- It is not a one-off: the rate is high in every part of the month and rises from 5.7% for lots received on 2–10 October (leaving out the peaks at beginning and end of the month due to the remaining stock from September and accumulated at the end of the month) to 13.0% for 21–30 October (about 30–50 lots per period), while the other outlets stay at 1.1–1.4%.
+- It is not a one-off: the rate is high in every part of the month and rises from 5.7% for lots received on 2–10 October to 13.0% for 21–30 October (about 30–50 lots per period), while the other outlets stay at 1.1–1.4%.
 - Mons also has the highest `listed_exceeds_received` rate (2.9%; see *Rule results*). Units received and units listed disagree at Mons in both directions, which points to how Mons records deliveries and puts them on sale. Lots that list more than they received count as 0 unexploitable units, so they don't offset the 8.49%.
 
 ## Recommendations

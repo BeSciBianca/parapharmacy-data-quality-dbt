@@ -27,7 +27,7 @@ select
     count(*) as days_present,
     min(rows_per_outlet_per_day) as min_daily_rows,
     max(rows_per_outlet_per_day) as max_daily_rows,
-    round(sum(rows_per_outlet_per_day) / count(distinct outlet_id), 2) as average_daily_rows_per_outlet
+    round(sum(rows_per_outlet_per_day) / count(*), 2) as average_daily_rows_per_outlet
 from  rows_per_outlet_per_day
 group by outlet_name
 order by outlet_name
