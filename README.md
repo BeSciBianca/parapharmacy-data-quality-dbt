@@ -167,7 +167,7 @@ A lot can break several rules, so the rows per rule add up to more than 10,265.
 - This is the most serious finding for the business: a cold-chain product without a reliable expiry date is a food-safety risk, not just a reporting error.
 
 **Ambient date type (`ambient_flag`) and missing date type (`missing_date_type_flag`).**
-- `ambient_flag` is highest for food supplements (2.6%) and skincare (2.1%) and lowest for baby food (0.1%). By outlet, Ghent Korenmarkt (3.5%) and Antwerp Meir (3.3%) are highest. Leuven and Schaerbeek have none, which suggests those outlets record the date type differently, for example by taking it from the product family; this is not yet checked.
+- `ambient_flag` is highest for food supplements (2.6%) and skincare (2.1%) and lowest for baby food (0.1%). By outlet, Ghent Korenmarkt (3.5%) and Antwerp Meir (3.3%) are highest. Leuven and Schaerbeek have none, which suggests those outlets record the date type differently, for example by taking it from the product family.
 - Missing date types appear in every product family. Hasselt has the most (57 rows); Wavre, Mons and Schaerbeek have none.
 
 **Discounts and negative prices (`discount_mismatch`, `negative_price`): low and evenly spread.** Between 0.7% and 1.5% of discounted lots in every outlet and product family, and 55 negative prices across all groups. No pattern points to a single cause.
@@ -198,7 +198,7 @@ Across the chain, 1.78% of received units (1,073 of 60,243, over 2,230 lots) wer
 - Mons is higher than the other outlets in every storage zone (ambient 7.9% vs 1.3%, cold chain 11.9% vs 1.1%) and in every product family (3.4% to 18.7%, against 0.8% to 1.6% elsewhere).
 - Mons has about 4–28 lots per family, so the rate of a single family is noisy; the point is that every family is high, not which one is highest.
 - More lots are affected (35% of Mons lots have unexploitable units, against 10% elsewhere), and affected lots lose more (on average about 25% of their units, against 12%).
-- It is not a one-off: the rate is high in every part of the month and rises from 5.7% for lots received on 2–10 October to 13.0% for 21–30 October (about 30–50 lots per period), while the other outlets stay at 1.1–1.4%.
+- It is not a one-off: the rate is high in every part of the month and rises from 5.7% for lots received on 2–10 October (leaving out the peaks at beginning and end of the month due to the remaining stock from September and accumulated at the end of the month) to 13.0% for 21–30 October (about 30–50 lots per period), while the other outlets stay at 1.1–1.4%.
 - Mons also has the highest `listed_exceeds_received` rate (2.9%; see *Rule results*). Units received and units listed disagree at Mons in both directions, which points to how Mons records deliveries and puts them on sale. Lots that list more than they received count as 0 unexploitable units, so they don't offset the 8.49%.
 
 ## Recommendations
