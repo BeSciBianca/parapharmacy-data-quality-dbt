@@ -20,7 +20,7 @@ A dbt project that checks whether a retail chain's daily stock export can be tru
  
 ![Lineage graph of the dbt project](docs/images/lineage.png)
  
-*Lineage graph generated with `dbt docs generate` and `dbt docs serve`.*
+*Lineage graph generated with `dbt docs generate` and `dbt docs serve`. For the sake of clarity, this graph excludes the analyses models*
  
 | Layer | What happens | Models |
 |---|---|---|
@@ -44,7 +44,7 @@ The rules are **models, not tests**. Each rule group returns the rows that break
 | Group | Rule | What it flags |
 |---|---|---|
 | Date type | `cold_chain_flag` & `ambient_flag` | Cold-chain lots that don't have an expiry date type (`EXP`) or a known expiry date; ambient lots whose date type differs from their product family's expected type. Quarantined lots are excluded. |
-| Date type | `missing_date_type_flag` | Lots with no date type (kept as missing in staging rather than filled from the reference table, because a missing expiry date on a cold-chain product is a food-safety question). |
+| Date type | `missing_date_type_flag` | Lots with no date type (kept as missing in staging rather than filled from the reference table, because a missing expiry date on a cold-chain product is a food-safety issue). |
 | Price | `discount_mismatch` | Sale price doesn't match list price minus the discount (tolerance ±0.01, only lots with a discount). |
 | Price | `ppu_mismatch` | Price per 100 doesn't match the sale price and pack size (`price_per_100` ≠ `price_sale` / `pack_size` × 100, tolerance ±0.01). Only applies to lots sold by `g` or `ml`; lots with a `pack_size` of 0 aren't evaluated. |
 | Price | `negative_price` | `price_before_discount`, `price_sale` or `price_per_100` is negative. |
@@ -63,8 +63,8 @@ The price and quantity rules only evaluate rows with complete input data; missin
 | `mart_unexploitable_by_outlet` | One row per outlet | Units received but never put on sale, and the unexploitable rate. |
  
 **Error rate (`mart_quality_report`).** The denominator is every lot in that day's staging snapshot, flagged or not, including quarantined lots (which the date-type rules skip). Two rates are given:
-- per rule: lots that broke this rule ÷ all lots that day;
-- any rule: lots that broke at least one rule ÷ all lots that day. A lot that breaks several rules counts once, so don't sum this rate across rules.
+- **per rule:** lots that broke this rule ÷ all lots that day;
+- **any rule:** lots that broke at least one rule ÷ all lots that day. A lot that breaks several rules counts once, so don't sum this rate across rules.
 
 **Unexploitable rate (`mart_unexploitable_by_outlet`).** Unexploitable units are `units_received − units_on_sale`, floored at 0; the rate is unexploitable units ÷ units received.
 - **Each lot is counted once**, from its first snapshot in the export: the day it was received, or 1 October for lots already in stock when the export starts. Lots that stay in stock for several days are not counted several times.
@@ -118,13 +118,13 @@ The staging model has 36,410 rows after removing the 112 duplicates.
 - **Rows per outlet and day:** 449 of 450 outlet-days present (Mechelen has no export on 14 October); 43–116 rows per outlet-day, growing over the month. Details below.
 - **Units on sale per lot:** `units_on_sale` never changes between a lot's snapshots, so counting each lot from its first snapshot only avoids counting it twice. *Query: `analyses/units_on_sale_per_lot.sql`.*
 
-##### Export volume per outlet and day
+#### Export volume per outlet and day
 
 *Queries: `analyses/rows_per_outlet_per_day.sql`, `analyses/missing_day.sql`, `analyses/volume_growth_reason.sql`.*
 
 All 15 outlets sent a daily export, except Mechelen on 14 October (449 of 450 outlet-days). The day is missing from the raw export itself, not lost in staging. On that day, the chain-wide rates in `mart_quality_report` cover 14 outlets.
 
-Average daily volume differs by outlet, from 72 rows (Brussels Centre) to about 90 (Ixelles). Mechelen's average is over 29 days.
+Average daily volume differs by outlet, from 72 rows (Brussels Centre) to about 90 (Ixelles). Mechelen's average is calculated over 29 days.
 
 ![Average daily rows by outlet, October 2026](docs/images/rows_per_outlet_per_day_summary.png)
 
