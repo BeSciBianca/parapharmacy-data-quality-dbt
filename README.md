@@ -33,7 +33,7 @@ The chain's daily stock export (36,410 rows after cleaning, 15 outlets, October 
 - `data/raw/inventory_snapshots.csv`: daily snapshots for 1–30 October 2026, 15 outlets, with deliberate quality issues.
 - `seeds/branches.csv`, `seeds/product_families.csv`: reference tables.
 - `scripts/generate_data.py`: regenerates the raw CSV and both seeds (`python scripts/generate_data.py`, from the repo root). It uses only the Python standard library and a fixed random seed, so it always produces the same files.
-- `exports/`: CSV exports of the results, so they can be read without running the project or having Snowflake: the three marts (`fct_quality_flags.csv`, 10,810 rows; `mart_quality_report.csv`, 270 rows; `mart_unexploitable_by_outlet.csv`, 15 rows) and the Mons breakdown from `analyses/unexploitable_mons_vs_others.sql` (`unexploitable_mons_vs_others.csv`).
+- `exports/`: CSV exports of the results, so they can be read without running the project or having Snowflake: the three marts (`fct_quality_flags.csv`, 10,869 rows; `mart_quality_report.csv`, 270 rows; `mart_unexploitable_by_outlet.csv`, 15 rows) and the Mons breakdown from `analyses/unexploitable_mons_vs_others.sql` (`unexploitable_mons_vs_others.csv`).
 - `docs/data_dictionary.md`: scenario, column descriptions and the business rules requested. The same column descriptions are in the dbt YAML files, browsable with `dbt docs serve`.
 
 ## Data-quality rules
@@ -42,8 +42,8 @@ The rules are **models, not tests**. Each rule group returns the rows that break
  
 | Group | Rule | What it flags |
 |---|---|---|
-| Date type | `cold_chain_flag` & `ambient_flag` | Cold-chain lots that don't have an expiry date type (`EXP`) or a known expiry date; ambient lots whose date type differs from their product family's expected type. Quarantined lots are excluded. |
-| Date type | `missing_date_type_flag` | Lots with no date type (kept as missing in staging rather than filled from the reference table, because a missing expiry date on a cold-chain product is a food-safety issue). |
+| Date type | `cold_chain_flag` & `ambient_flag` | Cold-chain lots that don't have an expiry date type (`EXP`), including lots with no date type at all, or a known expiry date; ambient lots whose date type differs from their product family's expected type. Quarantined lots are excluded. |
+| Date type | `missing_date_type_flag` | Lots with no date type (kept as missing in staging rather than filled from the reference table, because a missing expiry date on a cold-chain product is a food-safety issue). A cold-chain lot with no date type is flagged by both this rule and `cold_chain_flag`. |
 | Price | `discount_mismatch` | Sale price doesn't match list price minus the discount (tolerance ±0.01, only lots with a discount). |
 | Price | `ppu_mismatch` | Price per 100 doesn't match the sale price and pack size (`price_per_100` ≠ `price_sale` / `pack_size` × 100, tolerance ±0.01). Only applies to lots sold by `g` or `ml`; lots with a `pack_size` of 0 aren't evaluated. |
 | Price | `negative_price` | `price_before_discount`, `price_sale` or `price_per_100` is negative. |
@@ -92,7 +92,7 @@ Some tests **warn on purpose**. They measure problems in the raw export rather t
  
 A lot that breaks a rule is a finding, not a test failure, so the tests on the rule models only check the `flag` column. The rule logic itself is checked by a unit test.
  
-**Unit test.** The date-type rule has the most branches, so its logic is also checked with a dbt unit test (`test_date_type_rule_branches`). It feeds the model seven hand-made input rows, one per case: a cold-chain lot that is correct, one with the wrong date type and one with `EXP` but no expiry date; an ambient lot that matches its family's expected type and one that doesn't; a lot with no date type; and a quarantined lot. It then checks that exactly the expected lots are flagged, with the expected rule. Unlike the tests above, it checks the SQL logic on fixed inputs, not the data. It runs with `dbt build`, or on its own with `dbt test --select test_type:unit`.
+**Unit test.** The date-type rule has the most branches, so its logic is also checked with a dbt unit test (`test_date_type_rule_branches`). It feeds the model eight hand-made input rows, one per case: a cold-chain lot that is correct, one with the wrong date type, one with `EXP` but no expiry date and one with no date type (which must raise both `cold_chain_flag` and `missing_date_type_flag`); an ambient lot that matches its family's expected type and one that doesn't; a lot with no date type; and a quarantined lot. It then checks that exactly the expected lots are flagged, with the expected rule. Unlike the tests above, it checks the SQL logic on fixed inputs, not the data. It runs with `dbt build`, or on its own with `dbt test --select test_type:unit`.
 
  ## Findings
 
@@ -107,7 +107,7 @@ The raw export has 36,522 rows.
 - **Duplicates:** 112 exact duplicate rows (about 0.3%): 109 different lots across 112 lot-days, spread over outlets and all 30 days, with no concentration. Not a re-sent export at file level; consistent with random row-level duplication in the export process. Removed in staging.
 - **Pack unit spellings:** 992 rows (about 2.7%) use a variant: `G`, `gr`, `ML`, `mL`, `pc` or `pcs` instead of `g`, `ml` or `unit`. Normalised in staging.
 - **Missing pack unit:** 90 rows (about 0.25%). All of them have a price per 100 of 0, which the [data dictionary](docs/data_dictionary.md) defines as "sold by unit", so they are filled with `unit` in staging.
-- **Missing date type:** 286 rows (about 0.8%), with no visible pattern. Kept as missing and flagged by the date-type rule (`missing_date_type_flag`).
+- **Missing date type:** 286 rows (about 0.8%), with no visible pattern. Kept as missing and flagged by the date-type rule (`missing_date_type_flag`); the 59 of them on cold-chain lots are also flagged by `cold_chain_flag`.
 
 #### Cleaned data (staging)
 
@@ -141,7 +141,7 @@ The share of all rows understates rules that only apply to part of the stock, so
 
 | Rule | Flagged rows | Share of all rows | Share of rows the rule checks |
 |---|---|---|---|
-| `cold_chain_flag` | 665 | 1.83% | 19.79% (cold-chain lots) |
+| `cold_chain_flag` | 724 | 1.99% | 21.54% (cold-chain lots) |
 | `ambient_flag` | 463 | 1.27% | 1.44% (ambient lots) |
 | `missing_date_type_flag` | 286 | 0.79% | 0.80% (all lots except quarantine) |
 | `discount_mismatch` | 304 | 0.83% | 1.14% (discounted lots) |
@@ -161,8 +161,8 @@ A lot can break several rules, so the rows per rule add up to more than 10,265.
 - The other 210 rows are spread over all families at about 1%: the stored value is 0.5, 1.5 or 2 times the computed one, or negative (these 28 rows are also flagged by `negative_price`).
 
 **Cold chain (`cold_chain_flag`): one in five cold-chain lots, worst at a few outlets.**
-- 19.8% of cold-chain lots have no `EXP` date type or no expiry date. Over the whole stock this is only 1.8%, because cold-chain lots are under 10% of rows.
-- The rate depends on the outlet: Bruges 45.6%, Mechelen 38.4%, Schaerbeek 27.2%, against about 5% at Ixelles and Liège Centre. Leuven has none, but it also holds far fewer cold-chain rows (80, against 167–340 elsewhere).
+- 21.5% of cold-chain lots have no `EXP` date type (59 of them have no date type at all) or no expiry date. Over the whole stock this is only 2.0%, because cold-chain lots are under 10% of rows.
+- The rate depends on the outlet: Bruges 45.6%, Mechelen 42.0%, Schaerbeek 27.2%, against 5.3% at Liège Centre and 13–24% at the other outlets. Leuven has none, but it also holds far fewer cold-chain rows (80, against 167–340 elsewhere).
 - This is the most serious finding for the business: a cold-chain product without a reliable expiry date is a food-safety risk, not just a reporting error.
 
 **Ambient date type (`ambient_flag`) and missing date type (`missing_date_type_flag`).**
@@ -207,7 +207,7 @@ Ranked by business risk first, then by how much each fix removes for the effort.
 
 | # | Recommendation | Business risk | What should change | Responsible |
 |---|---|---|---|---|
-| 1 | Fix cold-chain expiry dates at Bruges, Mechelen and Schaerbeek | **High: food safety.** Only 1.8% of rows (665), but a cold-chain product without a reliable expiry date may be sold past its date. Rates of 45.6%, 38.4% and 27.2% of cold-chain lots, against about 5% at Ixelles and Liège Centre; the three outlets have 245 of the 665 flagged rows. | Record the `EXP` date type and expiry date for every cold-chain lot at receipt. Check current cold-chain stock by hand until the records are reliable. | Outlet managers of the three outlets, with the chain's quality and food-safety lead |
+| 1 | Fix cold-chain expiry dates at Bruges, Mechelen and Schaerbeek | **High: food safety.** Only 2.0% of rows (724), but a cold-chain product without a reliable expiry date may be sold past its date. Rates of 45.6%, 42.0% and 27.2% of cold-chain lots, against 5.3% at Liège Centre and 13–24% at the other outlets; the three outlets have 254 of the 724 flagged rows. | Record the `EXP` date type and expiry date for every cold-chain lot at receipt. Check current cold-chain stock by hand until the records are reliable. | Outlet managers of the three outlets, with the chain's quality and food-safety lead |
 | 2 | Correct the price-per-100 master data for 29 products | **Medium: price display and comparison.** The most flagged rows by far (8,082 of the 8,292 `ppu_mismatch` rows, 22% of all rows): the stored value is 10 times the computed one, for 17 skincare and 12 sports-nutrition products, at every outlet and on every day. | Correct the 29 products once in the product master data (list from `analyses/ppu_mismatch_by_product.sql`). A quick win: the share of rows that break at least one rule drops from 28.2% to about 7% (6.5% are flagged by the other rules; the other 210 `ppu_mismatch` rows are separate errors). | Central product master-data team |
 | 3 | Review how Mons receives deliveries and lists them for sale | **High: lost sales and stock value.** Mons has 35% of the chain's unexploitable units (377 of 1,073) from 7% of the lots: 8.49% of received units, against 0.69–1.93% elsewhere. Outlet-wide (every storage zone and product family) and growing (5.7% for lots received on 2–10 October, 13.0% for 21–30 October). | Review the delivery and shelving process at Mons as a whole, not product by product. Received and listed units also disagree the other way (highest `listed_exceeds_received` rate, 2.9%). | Mons outlet manager, with regional operations |
 | 4a | Check stock counting at Ghent Korenmarkt and Liège Centre | **Medium: unreliable stock levels.** `remaining_mismatch` at 3.1% and 2.9%, against 0.9% or less elsewhere (152 of the 341 flagged rows). | Review how remaining stock is counted and recorded at the two outlets. | Outlet managers of the two outlets |
