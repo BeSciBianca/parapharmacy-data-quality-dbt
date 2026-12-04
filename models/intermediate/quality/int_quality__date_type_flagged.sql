@@ -1,6 +1,7 @@
 /* Cold-chain items (C) don't have EXP (both in type and a date), 
    or ambient items (A) don't have their family's expected_date_type, 
-   or the date type is missing 
+   or the date type is missing.
+   A cold-chain lot with no date type raises both cold_chain_flag and missing_date_type_flag.
    
    Exclude Quarantine (Q) from scope */
 
@@ -21,8 +22,10 @@ cold_chain_flag as (
         'EXP' as expected_date_type, 
         'cold_chain_flag' as flag
     from joined   
+    -- coalesce: a missing date type is not EXP, so it must be flagged too
+    -- (otherwise date_type <> 'EXP' returns NULL and the row is skipped)
     where storage_zone = 'C' and 
-        (date_type <> 'EXP' or (date_type = 'EXP' and expiry_date is null))
+        (coalesce(date_type, '') <> 'EXP' or expiry_date is null)
 ), 
 
 ambient_flag as (
