@@ -33,6 +33,7 @@ The chain's daily stock export (36,410 rows after cleaning, 15 outlets, October 
 - `data/raw/inventory_snapshots.csv`: daily snapshots for 1–30 October 2026, 15 outlets, with deliberate quality issues.
 - `seeds/branches.csv`, `seeds/product_families.csv`: reference tables.
 - `scripts/generate_data.py`: regenerates the raw CSV and both seeds (`python scripts/generate_data.py`, from the repo root). It uses only the Python standard library and a fixed random seed, so it always produces the same files.
+- `exports/`: CSV exports of the results, so they can be read without running the project or having Snowflake: the three marts (`fct_quality_flags.csv`, 10,810 rows; `mart_quality_report.csv`, 270 rows; `mart_unexploitable_by_outlet.csv`, 15 rows) and the Mons breakdown from `analyses/unexploitable_mons_vs_others.sql` (`unexploitable_mons_vs_others.csv`).
 - `docs/data_dictionary.md`: scenario, column descriptions and the business rules requested. The same column descriptions are in the dbt YAML files, browsable with `dbt docs serve`.
 
 ## Data-quality rules
@@ -269,6 +270,7 @@ You need a Snowflake account and Python 3.
 analyses/                     exploratory queries behind the findings (profiling, flag rates per outlet and product type,
                               ppu_mismatch patterns, unexploitable stock breakdowns, codegen helper); compiled by dbt, not built
 data/raw/                     raw CSV export
+exports/                      CSV exports of the three marts and of the Mons unexploitable-stock breakdown
 docs/                         data dictionary, lineage screenshot (images/)
 models/staging/               cleaning of the raw export, source and column documentation
 models/intermediate/quality/  data-quality rule models (the unit test is in their YAML file)
