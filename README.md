@@ -6,7 +6,7 @@
  
 ## Executive summary
  
-*TODO: problem, what I did, main recommendation (3–5 sentences). Write last.*
+The chain's daily stock export (36,410 rows after cleaning, 15 outlets, October 2026) can't be used as is for pricing and stock decisions: 28.2% of rows break at least one data-quality rule. I built a dbt pipeline on Snowflake that cleans the export, applies nine business rules as models, and reports error rates per rule, day and outlet, plus unexploitable stock per outlet. Most errors come from one central cause, a price-per-100 master-data error on 29 products; correcting it brings the share of flagged rows to about 7%. The most serious problems are local: missing expiry dates on cold-chain products at Bruges, Mechelen and Schaerbeek (a food-safety risk), and Mons, which holds 35% of the chain's unexploitable stock. The chain should fix the cold-chain records first, correct the 29 products centrally, then review how Mons receives deliveries and lists them for sale (see [Recommendations](#recommendations)).
  
 ## Stack
  
